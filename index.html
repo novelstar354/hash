@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HASH SYSTEM</title>
+<link rel="icon" href="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRuycVLAzap2qh3y4boF98gOspN7YVodVjrqQ&s" sizes="16x16" type="image/png" /> 
+<style>
+body{
+  margin:0;
+  font-family:monospace;
+  background:#020617;
+  color:#0ff;
+  text-align:center;
+}
+
+h1{
+  text-shadow:0 0 10px #0ff,0 0 20px #0ff;
+}
+
+.box{
+  margin:20px auto;
+  padding:20px;
+  max-width:700px;
+  border:1px solid #0ff;
+  border-radius:15px;
+  box-shadow:0 0 15px #0ff inset,0 0 20px #0ff;
+}
+
+textarea,input{
+  width:90%;
+  padding:10px;
+  margin:10px;
+  border:none;
+  border-radius:10px;
+  background:#000;
+  color:#0ff;
+  box-shadow:0 0 10px #0ff inset;
+}
+
+button{
+  display:block;
+  width:90%;
+  max-width:600px;
+  margin:10px auto;
+  padding:12px;
+  background:#000;
+  color:#0ff;
+  border:1px solid #0ff;
+  border-radius:10px;
+  cursor:pointer;
+  box-shadow:0 0 10px #0ff;
+  font-size:16px;
+}
+
+button:hover{
+  background:#0ff;
+  color:#000;
+}
+
+button:hover{
+  background:#0ff;
+  color:#000;
+}
+.neon-select{
+  padding:10px 15px;
+  border-radius:10px;
+  border:1px solid #0ff;
+  background:#000;
+  color:#0ff;
+  font-size:16px;
+  cursor:pointer;
+  outline:none;
+
+  /* ネオン発光 */
+  box-shadow:
+    0 0 5px #0ff,
+    0 0 10px #0ff inset;
+
+  transition:0.2s;
+}
+
+/* ホバー */
+.neon-select:hover{
+  box-shadow:
+    0 0 10px #0ff,
+    0 0 20px #0ff inset;
+}
+
+/* フォーカス時 */
+.neon-select:focus{
+  box-shadow:
+    0 0 15px #0ff,
+    0 0 25px #0ff inset;
+}
+
+/* optionの背景（対応ブラウザのみ） */
+.neon-select option{
+  background:#000;
+  color:#0ff;
+}
+.result{
+  word-break:break-all;
+  padding:10px;
+  background:#000;
+  border-radius:10px;
+  box-shadow:0 0 10px #0ff inset;
+}
+
+.drop{
+  border:2px dashed #0ff;
+  padding:30px;
+  margin:10px;
+}
+
+.ok{color:#0f0; text-shadow:0 0 10px #0f0;}
+.ng{color:#f00; text-shadow:0 0 10px #f00;}
+
+.progress{
+  height:5px;
+  background:#0ff;
+  width:0%;
+  box-shadow:0 0 10px #0ff;
+}
+</style>
+</head>
+<body>
+
+<h1>HASH SYSTEM</h1>
+
+<div class="box">
+<h2>TEXT HASH</h2>
+<textarea id="text"></textarea>
+<select id="algo" class="neon-select">
+<option>SHA-256</option>
+<option>SHA-1</option>
+<option>MD5</option>
+</select><br>
+<button onclick="hashText()">EXECUTE</button>
+<div class="result" id="out1"></div>
+<button onclick="copyText('out1')">COPY</button>
+</div>
+
+<div class="box">
+<h2>FILE HASH</h2>
+<div class="drop" id="drop">DROP FILE</div>
+<input type="file" id="file" hidden>
+<div class="progress" id="bar"></div>
+<div class="result" id="out2"></div>
+<button onclick="copyText('out2')">COPY</button>
+</div>
+
+<div class="box">
+<h2>比較</h2>
+<input id="h1"><input id="h2"><br>
+<button onclick="cmp()">CHECK</button>
+<div id="res"></div>
+<button onclick="copyText('res')">COPY</button>
+</div>
+
+<script>
+const CHUNK = 1024 * 1024 * 2; // 2MB chunks
+
+async function hashText(){
+  const t = text.value;
+  const a = algo.value;
+  out1.textContent = "processing...";
+
+  if(a==="MD5"){
+    out1.textContent = md5(t);
+    return;
+  }
+
+  const buf = await crypto.subtle.digest(a, new TextEncoder().encode(t));
+  out1.textContent = hex(buf);
+}
+
+// ===== 高速ファイル処理（分割） =====
+drop.onclick=()=>file.click();
+drop.ondragover=e=>e.preventDefault();
+drop.ondrop=e=>{
+  e.preventDefault();
+  processFile(e.dataTransfer.files[0]);
+};
+file.onchange=e=>processFile(e.target.files[0]);
+
+async function processFile(f){
+  const a = algo.value;
+  out2.textContent = "processing...";
+
+  if(a==="MD5"){
+    const buf = await f.arrayBuffer();
+    out2.textContent = md5_array(new Uint8Array(buf));
+    return;
+  }
+
+  const reader = f.stream().getReader();
+  let chunks = [];
+  let received = 0;
+
+  while(true){
+    const {done,value} = await reader.read();
+    if(done) break;
+    chunks.push(value);
+    received += value.length;
+    bar.style.width = (received / f.size * 100) + "%";
+  }
+
+  const blob = new Blob(chunks);
+  const buf = await blob.arrayBuffer();
+  const hash = await crypto.subtle.digest(a, buf);
+  out2.textContent = hex(hash);
+}
+
+function hex(buf){
+  return [...new Uint8Array(buf)]
+    .map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+function cmp(){
+  res.innerHTML = (h1.value===h2.value)
+    ? "<span class='ok'>MATCH</span>"
+    : "<span class='ng'>NO MATCH</span>";
+}
+
+// ===== MD5 =====
+function md5(str){return md5_array(new TextEncoder().encode(str));}
+
+function md5_array(arr){
+  function cmn(q,a,b,x,s,t){a=(a+q+x+t)|0;return (((a<<s)|(a>>>(32-s)))+b)|0;}
+  function ff(a,b,c,d,x,s,t){return cmn((b&c)|(~b&d),a,b,x,s,t);} 
+  let x=[],i,len=arr.length;
+  for(i=0;i<len;i++) x[i>>2]|=arr[i]<<((i%4)<<3);
+  x[len>>2]|=0x80<<((len%4)<<3);
+  x[(((len+8)>>6)<<4)+14]=len*8;
+  let a=1732584193,b=-271733879,c=-1732584194,d=271733878;
+  for(i=0;i<x.length;i+=16){
+    let oa=a,ob=b,oc=c,od=d;
+    a=ff(a,b,c,d,x[i],7,-680876936);
+    d=ff(d,a,b,c,x[i+1],12,-389564586);
+    a=(a+oa)|0;b=(b+ob)|0;c=(c+oc)|0;d=(d+od)|0;
+  }
+  return [a,b,c,d].map(n=>[0,8,16,24].map(s=>((n>>s)&255).toString(16).padStart(2,'0')).join('')).join('');
+}
+// ===== コピー機能 =====
+async function copyText(elId){
+  const text = document.getElementById(elId).textContent || "";
+  if(!text) return;
+  try{
+    await navigator.clipboard.writeText(text);
+    alert("コピーしました");
+  }catch(e){
+    // fallback
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    alert("コピーしました（fallback）");
+  }
+}
+</script>
+
+</body>
+</html>
